@@ -1,6 +1,8 @@
 import 'dart:typed_data';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+typedef CarMap = Map<String, dynamic>;
+
 class SupabaseService {
   static const String supabaseUrl = 'https://xcrbhllhztjodbgvpgcb.supabase.co/rest/v1/';
   static const String supabaseAnonKey = 'sb_publishable_ZldvCBEQdSfq5nxlNclPYg_B_yssvEU';
@@ -14,7 +16,7 @@ class SupabaseService {
     );
   }
 
-static Future<List>> fetchActiveCars({
+  static Future<List<CarMap>> fetchActiveCars({
     String? brand,
     String? governorate,
     bool? acceptsTrade,
@@ -37,10 +39,10 @@ static Future<List>> fetchActiveCars({
     final response = await query
         .order('is_featured', ascending: false)
         .order('created_at', ascending: false);
-return List>.from(response);
+    return List<CarMap>.from(response);
   }
 
-  static Future<String> createCarListing(Map<String, dynamic> carData) async {
+  static Future<String> createCarListing(CarMap carData) async {
     final response = await client
         .from('cars')
         .insert(carData)
