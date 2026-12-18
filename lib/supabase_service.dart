@@ -14,7 +14,7 @@ class SupabaseService {
     );
   }
 
-  static Future<List>> fetchActiveCars({
+static Future<List>> fetchActiveCars({
     String? brand,
     String? governorate,
     bool? acceptsTrade,
@@ -37,7 +37,7 @@ class SupabaseService {
     final response = await query
         .order('is_featured', ascending: false)
         .order('created_at', ascending: false);
-    return List>.from(response);
+return List>.from(response);
   }
 
   static Future<String> createCarListing(Map<String, dynamic> carData) async {
