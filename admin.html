@@ -1,0 +1,407 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>لوحة التحكم | معارض العراق الإلكترونية للسيارات</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&display=swap" rel="stylesheet" />
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <style>
+    :root {
+      --bg: #f4f6f9;
+      --surface: #ffffff;
+      --primary: #0f2c59;
+      --primary-light: #1c4480;
+      --accent: #0f8a5f;
+      --warning: #d97706;
+      --danger: #dc2626;
+      --text: #1e293b;
+      --muted: #64748b;
+      --border: #e2e8f0;
+      --radius: 14px;
+      --shadow: 0 4px 14px rgba(15, 44, 89, 0.06);
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Cairo', sans-serif; }
+    body { background: var(--bg); color: var(--text); min-height: 100vh; }
+
+    /* الشريط العلوي */
+    header {
+      background: var(--primary);
+      color: #fff;
+      padding: 16px 24px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 12px;
+      box-shadow: var(--shadow);
+    }
+    header h1 { font-size: 1.2rem; font-weight: 800; }
+    header .badge-mode {
+      background: rgba(255,255,255,0.15);
+      padding: 6px 14px;
+      border-radius: 999px;
+      font-size: 0.85rem;
+    }
+
+    .container { max-width: 1250px; margin: 24px auto; padding: 0 16px; }
+
+    /* بطاقات الإحصائيات */
+    .stats-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+      gap: 16px;
+      margin-bottom: 24px;
+    }
+    .stat-card {
+      background: var(--surface);
+      padding: 18px 20px;
+      border-radius: var(--radius);
+      border: 1px solid var(--border);
+      box-shadow: var(--shadow);
+    }
+    .stat-card .label { font-size: 0.9rem; color: var(--muted); margin-bottom: 6px; }
+    .stat-card .value { font-size: 1.7rem; font-weight: 800; color: var(--primary); }
+    .stat-card.green .value { color: var(--accent); }
+    .stat-card.orange .value { color: var(--warning); }
+    .stat-card.red .value { color: var(--danger); }
+
+    /* التبويبات */
+    .tabs {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+      margin-bottom: 18px;
+    }
+    .tab-btn {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      color: var(--text);
+      padding: 10px 18px;
+      border-radius: 10px;
+      font-weight: 700;
+      cursor: pointer;
+      transition: 0.2s;
+    }
+    .tab-btn.active {
+      background: var(--primary);
+      color: #fff;
+      border-color: var(--primary);
+    }
+
+    /* الجداول والبطاقات */
+    .panel {
+      display: none;
+      background: var(--surface);
+      border-radius: var(--radius);
+      border: 1px solid var(--border);
+      box-shadow: var(--shadow);
+      padding: 20px;
+      overflow-x: auto;
+    }
+    .panel.active { display: block; }
+    .panel h2 { font-size: 1.05rem; margin-bottom: 14px; color: var(--primary); }
+
+    table { width: 100%; border-collapse: collapse; min-width: 750px; }
+    th, td {
+      text-align: right;
+      padding: 12px 10px;
+      border-bottom: 1px solid var(--border);
+      font-size: 0.92rem;
+    }
+    th { background: #f8fafc; color: var(--muted); font-weight: 700; }
+
+    .pill {
+      display: inline-block;
+      padding: 4px 10px;
+      border-radius: 999px;
+      font-size: 0.8rem;
+      font-weight: 700;
+    }
+    .pill.green { background: #e6f6ef; color: var(--accent); }
+    .pill.orange { background: #fef3c7; color: #b45309; }
+    .pill.red { background: #fee2e2; color: var(--danger); }
+    .pill.blue { background: #e0ecff; color: var(--primary); }
+
+    .btn {
+      border: none;
+      padding: 7px 12px;
+      border-radius: 8px;
+      font-weight: 700;
+      font-size: 0.82rem;
+      cursor: pointer;
+      margin-left: 4px;
+      text-decoration: none;
+      display: inline-block;
+    }
+    .btn-approve { background: var(--accent); color: #fff; }
+    .btn-reject { background: var(--danger); color: #fff; }
+    .btn-wa { background: #25d366; color: #fff; }
+    .btn-view { background: #e2e8f0; color: var(--text); }
+
+    .toast {
+      position: fixed;
+      bottom: 20px;
+      left: 20px;
+      background: var(--primary);
+      color: #fff;
+      padding: 12px 20px;
+      border-radius: 10px;
+      font-weight: 700;
+      display: none;
+      box-shadow: var(--shadow);
+      z-index: 999;
+    }
+  </style>
+</head>
+<body>
+
+  <header>
+    <h1>لوحة التحكم — معارض العراق الإلكترونية للسيارات</h1>
+    <div class="badge-mode" id="connectionBadge">وضع المعاينة التجريبي</div>
+  </header>
+
+  <div class="container">
+    <!-- الإحصائيات السريعة -->
+    <div class="stats-grid">
+      <div class="stat-card orange">
+        <div class="label">وصولات دفع بانتظار الموافقة</div>
+        <div class="value" id="statPending">0</div>
+      </div>
+      <div class="stat-card green">
+        <div class="label">سيارات منشورة حالياً</div>
+        <div class="value" id="statActiveCars">0</div>
+      </div>
+      <div class="stat-card red">
+        <div class="label">تجارب مجانية منتهية (تحتاج واتساب)</div>
+        <div class="value" id="statExpiredTrials">0</div>
+      </div>
+      <div class="stat-card">
+        <div class="label">بلاغات مفتوحة</div>
+        <div class="value" id="statReports">0</div>
+      </div>
+    </div>
+
+    <!-- التبويبات -->
+    <div class="tabs">
+      <button class="tab-btn active" onclick="switchTab('payments', this)">وصولات الدفع (زين كاش والرافدين)</button>
+      <button class="tab-btn" onclick="switchTab('trials', this)">تذكير انتهاء الأسبوع المجاني (واتساب)</button>
+      <button class="tab-btn" onclick="switchTab('cars', this)">إدارة الإعلانات</button>
+      <button class="tab-btn" onclick="switchTab('reports', this)">البلاغات</button>
+    </div>
+
+    <!-- 1. وصولات الدفع -->
+    <div class="panel active" id="panel-payments">
+      <h2>مراجعة وصولات الدفع وتفعيل الإعلانات تلقائياً لمدة 30 يوماً</h2>
+      <table>
+        <thead>
+          <tr>
+            <th>البائع</th>
+            <th>نوع الطلب</th>
+            <th>الطريقة</th>
+            <th>المبلغ</th>
+            <th>رقم العملية / الإيصال</th>
+            <th>الإجراء</th>
+          </tr>
+        </thead>
+        <tbody id="paymentsTableBody"></tbody>
+      </table>
+    </div>
+
+    <!-- 2. التجارب المجانية المنتهية -->
+    <div class="panel" id="panel-trials">
+      <h2>إرسال إشعار واتساب للبائع عند انتهاء الأسبوع المجاني</h2>
+      <table>
+        <thead>
+          <tr>
+            <th>السيارة</th>
+            <th>البائع</th>
+            <th>المحافظة</th>
+            <th>الهاتف</th>
+            <th>الحالة</th>
+            <th>إشعار واتساب</th>
+          </tr>
+        </thead>
+        <tbody id="trialsTableBody"></tbody>
+      </table>
+    </div>
+
+    <!-- 3. إدارة الإعلانات -->
+    <div class="panel" id="panel-cars">
+      <h2>قائمة السيارات المسجلة في المنصة</h2>
+      <table>
+        <thead>
+          <tr>
+            <th>السيارة</th>
+            <th>السعر</th>
+            <th>المحافظة</th>
+            <th>المشاهدات</th>
+            <th>الحالة</th>
+            <th>إجراء</th>
+          </tr>
+        </thead>
+        <tbody id="carsTableBody"></tbody>
+      </table>
+    </div>
+
+    <!-- 4. البلاغات -->
+    <div class="panel" id="panel-reports">
+      <h2>بلاغات المستخدمين لحماية نظافة السوق</h2>
+      <table>
+        <thead>
+          <tr>
+            <th>السيارة</th>
+            <th>سبب البلاغ</th>
+            <th>التفاصيل</th>
+            <th>الإجراء</th>
+          </tr>
+        </thead>
+        <tbody id="reportsTableBody"></tbody>
+      </table>
+    </div>
+  </div>
+
+  <div class="toast" id="toast"></div>
+
+  <script>
+    // ===============================================================
+    // ضع بيانات مشروعك من Supabase هنا للربط الحي المباشر:
+    // ===============================================================
+    const SUPABASE_URL = "";       // مثال: "https://xxxx.supabase.co"
+    const SUPABASE_ANON_KEY = "";  // مفتاح anon public
+
+    let sb = null;
+    if (SUPABASE_URL && SUPABASE_ANON_KEY && window.supabase) {
+      sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+      document.getElementById("connectionBadge").textContent = "متصل بقاعدة البيانات الحية";
+    }
+
+    // بيانات تجريبية للمعاينة الفورية قبل الربط بـ Supabase
+    let demoPayments = [
+      { id: "p1", seller: "أحمد كريم", phone: "07701234567", type: "نشر جديد (شهر)", method: "zaincash", amount: 10000, ref: "ZC-884920", receipt: "#" },
+      { id: "p2", seller: "معرض النخبة", phone: "07809876543", type: "إعادة نشر (شهر)", method: "rafidain", amount: 5000, ref: "RF-552104", receipt: "#" }
+    ];
+    let demoTrials = [
+      { id: "c1", car: "تويوتا كامري 2022", seller: "علي حسن", governorate: "واسط", phone: "9647701112233", status: "انتهى الأسبوع المجاني" },
+      { id: "c2", car: "هيونداي إلنترا 2021", seller: "مصطفى جواد", governorate: "بغداد", phone: "9647804445566", status: "ينتهي اليوم" }
+    ];
+    let demoCars = [
+      { id: "c10", car: "كيا سورينتو 2023", price: "$28,500", governorate: "بغداد", views: 412, status: "active" },
+      { id: "c11", car: "نيسان ألتيما 2020", price: "$14,200", governorate: "واسط", views: 198, status: "trial_active" }
+    ];
+    let demoReports = [
+      { id: "r1", car: "شفروليه ماليبو 2019", reason: "سيارة مباعة", details: "اتصلت بالبائع وقال إنها مباعة قبل يومين" }
+    ];
+
+    function showToast(msg) {
+      const t = document.getElementById("toast");
+      t.textContent = msg;
+      t.style.display = "block";
+      setTimeout(() => t.style.display = "none", 3000);
+    }
+
+    function switchTab(name, btn) {
+      document.querySelectorAll(".tab-btn").forEach(b => b.classList.remove("active"));
+      document.querySelectorAll(".panel").forEach(p => p.classList.remove("active"));
+      btn.classList.add("active");
+      document.getElementById("panel-" + name).classList.add("active");
+    }
+
+    function renderAll() {
+      // الإحصائيات
+      document.getElementById("statPending").textContent = demoPayments.length;
+      document.getElementById("statActiveCars").textContent = demoCars.length;
+      document.getElementById("statExpiredTrials").textContent = demoTrials.length;
+      document.getElementById("statReports").textContent = demoReports.length;
+
+      // 1. وصولات الدفع
+      document.getElementById("paymentsTableBody").innerHTML = demoPayments.map(p => `
+        <tr>
+          <td><strong>${p.seller}</strong><br><small style="color:#64748b">${p.phone}</small></td>
+          <td>${p.type}</td>
+          <td><span class="pill ${p.method === 'zaincash' ? 'blue' : 'orange'}">${p.method === 'zaincash' ? 'زين كاش' : 'الرافدين'}</span></td>
+          <td><strong>${p.amount.toLocaleString()} د.ع</strong></td>
+          <td>${p.ref} <a class="btn btn-view" href="${p.receipt}" target="_blank">عرض الإيصال</a></td>
+          <td>
+            <button class="btn btn-approve" onclick="approvePayment('${p.id}')">موافقة وتفعيل</button>
+            <button class="btn btn-reject" onclick="rejectPayment('${p.id}')">رفض</button>
+          </td>
+        </tr>
+      `).join("") || `<tr><td colspan="6" style="text-align:center;color:#64748b">لا توجد وصولات بانتظار المراجعة</td></tr>`;
+
+      // 2. التجارب المجانية المنتهية (رابط واتساب جاهز)
+      document.getElementById("trialsTableBody").innerHTML = demoTrials.map(t => {
+        const waMsg = encodeURIComponent(`مرحباً ${t.seller}، نود إعلامك بانتهاء فترة التجربة المجانية (أسبوع واحد) لإعلان سيارتك (${t.car}) في تطبيق معارض العراق الإلكترونية للسيارات. لإبقاء الإعلان ظاهراً لمدة شهر كامل يرجى تحويل مبلغ 10,000 د.ع عبر زين كاش أو بطاقة الرافدين من داخل التطبيق.`);
+        return `
+        <tr>
+          <td><strong>${t.car}</strong></td>
+          <td>${t.seller}</td>
+          <td>${t.governorate}</td>
+          <td dir="ltr" style="text-align:right">${t.phone}</td>
+          <td><span class="pill red">${t.status}</span></td>
+          <td>
+            <a class="btn btn-wa" href="https://wa.me/${t.phone}?text=${waMsg}" target="_blank">إرسال تذكير واتساب</a>
+          </td>
+        </tr>`;
+      }).join("") || `<tr><td colspan="6" style="text-align:center;color:#64748b">لا توجد تجارب منتهية حالياً</td></tr>`;
+
+      // 3. السيارات
+      document.getElementById("carsTableBody").innerHTML = demoCars.map(c => `
+        <tr>
+          <td><strong>${c.car}</strong></td>
+          <td><strong style="color:var(--accent)">${c.price}</strong></td>
+          <td>${c.governorate}</td>
+          <td>${c.views}</td>
+          <td><span class="pill ${c.status === 'active' ? 'green' : 'blue'}">${c.status === 'active' ? 'نشط مدفوع' : 'تجربة مجانية'}</span></td>
+          <td>
+            <button class="btn btn-reject" onclick="hideCar('${c.id}')">إخفاء</button>
+          </td>
+        </tr>
+      `).join("");
+
+      // 4. البلاغات
+      document.getElementById("reportsTableBody").innerHTML = demoReports.map(r => `
+        <tr>
+          <td><strong>${r.car}</strong></td>
+          <td><span class="pill red">${r.reason}</span></td>
+          <td>${r.details}</td>
+          <td>
+            <button class="btn btn-approve" onclick="resolveReport('${r.id}')">تمت المعالجة</button>
+          </td>
+        </tr>
+      `).join("") || `<tr><td colspan="4" style="text-align:center;color:#64748b">لا توجد بلاغات مفتوحة</td></tr>`;
+    }
+
+    async function approvePayment(id) {
+      if (sb) {
+        const { error } = await sb.rpc("approve_payment", { p_payment_id: id });
+        if (error) return showToast("خطأ: " + error.message);
+      }
+      demoPayments = demoPayments.filter(p => p.id !== id);
+      renderAll();
+      showToast("تمت الموافقة وتفعيل الإعلان لمدة 30 يوماً بنجاح!");
+    }
+
+    function rejectPayment(id) {
+      demoPayments = demoPayments.filter(p => p.id !== id);
+      renderAll();
+      showToast("تم رفض الإيصال.");
+    }
+
+    function hideCar(id) {
+      demoCars = demoCars.filter(c => c.id !== id);
+      renderAll();
+      showToast("تم إخفاء الإعلان.");
+    }
+
+    function resolveReport(id) {
+      demoReports = demoReports.filter(r => r.id !== id);
+      renderAll();
+      showToast("تم إغلاق البلاغ.");
+    }
+
+    renderAll();
+  </script>
+</body>
+</html>
