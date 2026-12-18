@@ -4,7 +4,7 @@ import 'supabase_service.dart';
 import 'car_details_and_payment.dart';
 
 class AuthScreen extends StatefulWidget {
- final ValueChanged> onAuthSuccess;
+final ValueChanged> onAuthSuccess;
 
   const AuthScreen({super.key, required this.onAuthSuccess});
 
