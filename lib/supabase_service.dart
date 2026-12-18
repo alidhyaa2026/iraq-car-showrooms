@@ -4,8 +4,8 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 class SupabaseService {
   // ضع بيانات مشروعك من موقع Supabase هنا:
   // Project Settings -> API
-  static const String supabaseUrl = 'xcrbhllhztjodbgvpgcb';
-  static const String supabaseAnonKey = 'eu-west-1';
+  static const String supabaseUrl = 'https://xcrbhllhztjodbgvpgcb.supabase.co/rest/v1/';
+  static const String supabaseAnonKey = 'sb_publishable_ZldvCBEQdSfq5nxlNclPYg_B_yssvEU';
 
   static SupabaseClient get client => Supabase.instance.client;
 

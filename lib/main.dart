@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'auth_and_profile.dart';
+import 'car_details_and_payment.dart';
 
 void main() {
   runApp(const IraqCarShowroomsApp());
@@ -215,11 +217,7 @@ class _MainShellState extends State<MainShell> {
         subtitle: 'السيارات المحفوظة مع تنبيه انخفاض السعر + زر "ابحث لي".',
         icon: Icons.favorite_rounded,
       ),
-      const _PlaceholderPage(
-        title: 'حسابي وإعلاناتي',
-        subtitle: 'إدارة إعلاناتك، إحصائيات المشاهدات، وتجديد النشر بـ 5,000 د.ع.',
-        icon: Icons.person_rounded,
-      ),
+      const ProfileScreen(), // <-- مربوط بشاشة التسجيل وحسابي الجديدة
     ];
 
     return Scaffold(
@@ -355,7 +353,7 @@ class _HomeScreenState extends State<HomeScreen> {
               ? car.acceptsTrade
               : car.categoryTag == _selectedCategory);
       final matchesQuery = _searchQuery.isEmpty ||
-          '${car.brand} ${car.model} ${car.governorate}'
+          '${car.brand} ${car.model}${car.governorate}'
               .contains(_searchQuery);
       return matchesCategory && matchesQuery;
     }).toList();
@@ -463,145 +461,155 @@ class _CarCard extends StatelessWidget {
       clipBehavior: Clip.antiAlias,
       elevation: 2,
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          // مساحة الصورة الرئيسية الكبيرة مع شارات الثقة
-          Container(
-            height: 175,
-            width: double.infinity,
-            decoration: const BoxDecoration(
-              gradient: LinearGradient(
-                colors: [Color(0xFF1E3A5F), Color(0xFF0F2C59)],
-                begin: Alignment.topRight,
-                end: Alignment.bottomLeft,
+      child: InkWell(
+        onTap: () {
+          Navigator.push(
+            context,
+            MaterialPageRoute(
+              builder: (_) => CarDetailsScreen(car: car),
+            ),
+          );
+        },
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            // مساحة الصورة الرئيسية الكبيرة مع شارات الثقة
+            Container(
+              height: 175,
+              width: double.infinity,
+              decoration: const BoxDecoration(
+                gradient: LinearGradient(
+                  colors: [Color(0xFF1E3A5F), Color(0xFF0F2C59)],
+                  begin: Alignment.topRight,
+                  end: Alignment.bottomLeft,
+                ),
+              ),
+              child: Stack(
+                children: [
+                  const Center(
+                    child: Icon(
+                      Icons.directions_car_filled_rounded,
+                      size: 84,
+                      color: Colors.white54,
+                    ),
+                  ),
+                  Positioned(
+                    top: 12,
+                    right: 12,
+                    child: Wrap(
+                      spacing: 6,
+                      children: [
+                        if (car.isShowroomVerified)
+                          const _StatusBadge(
+                            text: 'معرض موثق',
+                            color: Color(0xFF0F8A5F),
+                          ),
+                        if (car.hasVin)
+                          const _StatusBadge(
+                            text: 'شاصي متوفر',
+                            color: Color(0xFF2563EB),
+                          ),
+                      ],
+                    ),
+                  ),
+                  if (car.acceptsTrade)
+                    const Positioned(
+                      bottom: 12,
+                      right: 12,
+                      child: _StatusBadge(
+                        text: 'يقبل المراوس',
+                        color: Color(0xFFD97706),
+                      ),
+                    ),
+                ],
               ),
             ),
-            child: Stack(
-              children: [
-                const Center(
-                  child: Icon(
-                    Icons.directions_car_filled_rounded,
-                    size: 84,
-                    color: Colors.white54,
-                  ),
-                ),
-                Positioned(
-                  top: 12,
-                  right: 12,
-                  child: Wrap(
-                    spacing: 6,
+
+            // تفاصيل السيارة الأساسية
+            Padding(
+              padding: const EdgeInsets.all(14),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
-                      if (car.isShowroomVerified)
-                        const _StatusBadge(
-                          text: 'معرض موثق',
-                          color: Color(0xFF0F8A5F),
+                      Expanded(
+                        child: Text(
+                          '${car.brand} ${car.model} -${car.year}',
+                          style: const TextStyle(
+                            fontSize: 16.5,
+                            fontWeight: FontWeight.bold,
+                          ),
                         ),
-                      if (car.hasVin)
-                        const _StatusBadge(
-                          text: 'شاصي متوفر',
-                          color: Color(0xFF2563EB),
+                      ),
+                      Text(
+                        car.priceText,
+                        style: TextStyle(
+                          fontSize: 17,
+                          fontWeight: FontWeight.w800,
+                          color: accentGreen,
                         ),
+                      ),
                     ],
                   ),
-                ),
-                if (car.acceptsTrade)
-                  const Positioned(
-                    bottom: 12,
-                    right: 12,
-                    child: _StatusBadge(
-                      text: 'يقبل المراوس',
-                      color: Color(0xFFD97706),
+                  const SizedBox(height: 6),
+                  Text(
+                    '${car.governorate} •${car.importSpec} • ${car.plateType} •${car.mileage}',
+                    style: TextStyle(
+                      fontSize: 12.5,
+                      color: Theme.of(context)
+                          .colorScheme
+                          .onSurface
+                          .withOpacity(0.7),
                     ),
                   ),
-              ],
-            ),
-          ),
-
-          // تفاصيل السيارة الأساسية
-          Padding(
-            padding: const EdgeInsets.all(14),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    Expanded(
-                      child: Text(
-                        '${car.brand} ${car.model} - ${car.year}',
-                        style: const TextStyle(
-                          fontSize: 16.5,
-                          fontWeight: FontWeight.bold,
+                  const SizedBox(height: 10),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: OutlinedButton.icon(
+                          onPressed: () {
+                            if (car.vinNumber.isNotEmpty) {
+                              Clipboard.setData(
+                                ClipboardData(text: car.vinNumber),
+                              );
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                const SnackBar(
+                                  content: Text('تم نسخ رقم الشاصي بنجاح'),
+                                ),
+                              );
+                            }
+                          },
+                          icon: const Icon(Icons.copy, size: 16),
+                          label: Text(
+                            car.hasVin ? 'نسخ الشاصي' : 'بدون شاصي',
+                            style: const TextStyle(fontSize: 12),
+                          ),
                         ),
                       ),
-                    ),
-                    Text(
-                      car.priceText,
-                      style: TextStyle(
-                        fontSize: 17,
-                        fontWeight: FontWeight.w800,
-                        color: accentGreen,
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: ElevatedButton.icon(
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor: const Color(0xFF25D366),
+                            foregroundColor: Colors.white,
+                          ),
+                          onPressed: () {},
+                          icon: const Icon(Icons.chat, size: 16),
+                          label: const Text(
+                            'واتساب البائع',
+                            style: TextStyle(fontSize: 12),
+                          ),
+                        ),
                       ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 6),
-                Text(
-                  '${car.governorate} • ${car.importSpec} • ${car.plateType} • ${car.mileage}',
-                  style: TextStyle(
-                    fontSize: 12.5,
-                    color: Theme.of(context)
-                        .colorScheme
-                        .onSurface
-                        .withOpacity(0.7),
+                    ],
                   ),
-                ),
-                const SizedBox(height: 10),
-                Row(
-                  children: [
-                    Expanded(
-                      child: OutlinedButton.icon(
-                        onPressed: () {
-                          if (car.vinNumber.isNotEmpty) {
-                            Clipboard.setData(
-                              ClipboardData(text: car.vinNumber),
-                            );
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              const SnackBar(
-                                content: Text('تم نسخ رقم الشاصي بنجاح'),
-                              ),
-                            );
-                          }
-                        },
-                        icon: const Icon(Icons.copy, size: 16),
-                        label: Text(
-                          car.hasVin ? 'نسخ الشاصي' : 'بدون شاصي',
-                          style: const TextStyle(fontSize: 12),
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: ElevatedButton.icon(
-                        style: ElevatedButton.styleFrom(
-                          backgroundColor: const Color(0xFF25D366),
-                          foregroundColor: Colors.white,
-                        ),
-                        onPressed: () {},
-                        icon: const Icon(Icons.chat, size: 16),
-                        label: const Text(
-                          'واتساب البائع',
-                          style: TextStyle(fontSize: 12),
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ],
+                ],
+              ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }
@@ -685,17 +693,25 @@ class _AddCarWizardScreenState extends State<AddCarWizardScreen> {
     if (_step < 3) {
       setState(() => _step++);
     } else {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          backgroundColor: const Color(0xFF0F8A5F),
-          content: Text(
-            _paymentMethod == 'trial'
-                ? 'تم نشر إعلانك بنجاح ضمن التجربة المجانية (أسبوع واحد)!'
-                : 'تم إرسال طلبك! يرجى رفع صورة إيصال التحويل لتفعيل الإعلان لمدة شهر.',
+      if (_paymentMethod == 'trial') {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            backgroundColor: Color(0xFF0F8A5F),
+            content: Text('تم نشر إعلانك بنجاح ضمن التجربة المجانية (أسبوع واحد)!'),
           ),
-        ),
-      );
-      Navigator.pop(context);
+        );
+        Navigator.pop(context);
+      } else {
+        Navigator.pushReplacement(
+          context,
+          MaterialPageRoute(
+            builder: (_) => PaymentScreen(
+              carTitle: '$_brand ${_modelController.text} ($_year)',
+              isRepost: false,
+            ),
+          ),
+        );
+      }
     }
   }
 
@@ -750,39 +766,42 @@ class _AddCarWizardScreenState extends State<AddCarWizardScreen> {
             ),
           ),
 
-          // أزرار التنقل السفلية
-          Container(
-            padding: const EdgeInsets.all(16),
-            color: Theme.of(context).colorScheme.surface,
-            child: Row(
-              children: [
-                if (_step > 0)
+          // أزرار التنقل السفلية محمية بـ SafeArea لعدم تداخلها مع أزرار الهاتف
+          SafeArea(
+            top: false,
+            child: Container(
+              padding: const EdgeInsets.all(16),
+              color: Theme.of(context).colorScheme.surface,
+              child: Row(
+                children: [
+                  if (_step > 0)
+                    Expanded(
+                      child: OutlinedButton(
+                        onPressed: _prevStep,
+                        child: const Text('السابق'),
+                      ),
+                    ),
+                  if (_step > 0) const SizedBox(width: 12),
                   Expanded(
-                    child: OutlinedButton(
-                      onPressed: _prevStep,
-                      child: const Text('السابق'),
-                    ),
-                  ),
-                if (_step > 0) const SizedBox(width: 12),
-                Expanded(
-                  flex: 2,
-                  child: ElevatedButton(
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: const Color(0xFF0F8A5F),
-                      foregroundColor: Colors.white,
-                      padding: const EdgeInsets.symmetric(vertical: 14),
-                    ),
-                    onPressed: _nextStep,
-                    child: Text(
-                      _step == 3 ? 'نشر الإعلان الآن' : 'التالي',
-                      style: const TextStyle(
-                        fontSize: 15,
-                        fontWeight: FontWeight.bold,
+                    flex: 2,
+                    child: ElevatedButton(
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: const Color(0xFF0F8A5F),
+                        foregroundColor: Colors.white,
+                        padding: const EdgeInsets.symmetric(vertical: 14),
+                      ),
+                      onPressed: _nextStep,
+                      child: Text(
+                        _step == 3 ? 'نشر الإعلان الآن' : 'التالي',
+                        style: const TextStyle(
+                          fontSize: 15,
+                          fontWeight: FontWeight.bold,
+                        ),
                       ),
                     ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
           ),
         ],
@@ -967,8 +986,8 @@ class _AddCarWizardScreenState extends State<AddCarWizardScreen> {
                       ),
                     ),
                     const SizedBox(height: 6),
-                    Text('المحافظة: $_governorate | اللوحة: $_plateType'),
-                    Text('الوارد: $_importSpec | الوقود: $_fuelType'),
+                    Text('المحافظة: $_governorate \vert{} اللوحة: $_plateType'),
+                    Text('الوارد: $_importSpec \vert{} الوقود: $_fuelType'),
                     Text(
                       'السعر: ${_priceController.text.isEmpty ? "لم يحدد" : _priceController.text} $_currency',
                       style: const TextStyle(
@@ -1035,37 +1054,4 @@ class _PlaceholderPage extends StatelessWidget {
   final IconData icon;
 
   const _PlaceholderPage({
-    required this.title,
-    required this.subtitle,
-    required this.icon,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(title: Text(title)),
-      body: Center(
-        child: Padding(
-          padding: const EdgeInsets.all(24),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Icon(icon, size: 64, color: Theme.of(context).colorScheme.primary),
-              const SizedBox(height: 16),
-              Text(
-                title,
-                style: const TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
-              ),
-              const SizedBox(height: 8),
-              Text(
-                subtitle,
-                textAlign: TextAlign.center,
-                style: const TextStyle(color: Colors.grey),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
+    required this.title
