@@ -3,8 +3,10 @@ import 'package:flutter/services.dart';
 import 'supabase_service.dart';
 import 'car_details_and_payment.dart';
 
+typedef JsonMap = Map<String, dynamic>;
+
 class AuthScreen extends StatefulWidget {
-final ValueChanged> onAuthSuccess;
+  final ValueChanged<JsonMap> onAuthSuccess;
 
   const AuthScreen({super.key, required this.onAuthSuccess});
 
@@ -88,10 +90,10 @@ class _AuthScreenState extends State<AuthScreen> {
           .eq('phone', phone)
           .maybeSingle();
 
-      Map<String, dynamic> userRecord;
+      JsonMap userRecord;
 
       if (existingUser != null) {
-        userRecord = Map<String, dynamic>.from(existingUser);
+        userRecord = JsonMap.from(existingUser);
       } else {
         final insertedUser = await client
             .from('users')
@@ -107,7 +109,7 @@ class _AuthScreenState extends State<AuthScreen> {
             .select()
             .single();
 
-        userRecord = Map<String, dynamic>.from(insertedUser);
+        userRecord = JsonMap.from(insertedUser);
 
         if (_role == 'showroom') {
           await client.from('showrooms').insert({
@@ -307,7 +309,7 @@ class ProfileScreen extends StatefulWidget {
 }
 
 class _ProfileScreenState extends State<ProfileScreen> {
-  Map<String, dynamic>? _currentUser;
+  JsonMap? _currentUser;
 
   @override
   Widget build(BuildContext context) {
