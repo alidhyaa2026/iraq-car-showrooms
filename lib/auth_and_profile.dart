@@ -3,9 +3,6 @@ import 'package:flutter/services.dart';
 import 'supabase_service.dart';
 import 'car_details_and_payment.dart';
 
-// ============================================================================
-// 1. شاشة تسجيل الدخول وإنشاء حساب (مشتري / بائع فردي / صاحب معرض)
-// ============================================================================
 class AuthScreen extends StatefulWidget {
   final ValueChanged> onAuthSuccess;
 
@@ -20,13 +17,12 @@ class _AuthScreenState extends State<AuthScreen> {
   final _phoneController = TextEditingController();
   final _districtController = TextEditingController();
 
-  // حقول خاصة بصاحب المعرض فقط
   final _showroomNameController = TextEditingController();
   final _showroomAddressController = TextEditingController();
   final _showroomHoursController = TextEditingController(text: '9:00 ص - 9:00 م');
 
   String _governorate = 'واسط';
-  String _role = 'seller'; // seller | showroom
+  String _role = 'seller';
   bool _isLoading = false;
 
   final List<String> _governorates = const [
@@ -86,7 +82,6 @@ class _AuthScreenState extends State<AuthScreen> {
     try {
       final client = SupabaseService.client;
 
-      // 1. البحث هل رقم الهاتف مسجل مسبقاً في جدول users
       final existingUser = await client
           .from('users')
           .select()
@@ -98,7 +93,6 @@ class _AuthScreenState extends State<AuthScreen> {
       if (existingUser != null) {
         userRecord = Map<String, dynamic>.from(existingUser);
       } else {
-        // 2. إنشاء مستخدم جديد في جدول users
         final insertedUser = await client
             .from('users')
             .insert({
@@ -115,7 +109,6 @@ class _AuthScreenState extends State<AuthScreen> {
 
         userRecord = Map<String, dynamic>.from(insertedUser);
 
-        // 3. إذا كان صاحب معرض، ننشئ سجل المعرض تلقائياً في جدول showrooms
         if (_role == 'showroom') {
           await client.from('showrooms').insert({
             'owner_id': userRecord['id'],
@@ -124,7 +117,7 @@ class _AuthScreenState extends State<AuthScreen> {
             'address': _showroomAddressController.text.trim(),
             'working_hours': _showroomHoursController.text.trim(),
             'phone_whatsapp': phone,
-            'is_verified': false, // يتم توثيقه بعد موافقة الأدمن على الاشتراك
+            'is_verified': false,
           });
         }
       }
@@ -169,8 +162,6 @@ class _AuthScreenState extends State<AuthScreen> {
               style: TextStyle(color: Colors.grey, fontSize: 13),
             ),
             const SizedBox(height: 20),
-
-            // اختيار نوع الحساب
             const Text(
               'نوع الحساب:',
               style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
@@ -196,7 +187,6 @@ class _AuthScreenState extends State<AuthScreen> {
               ],
             ),
             const SizedBox(height: 16),
-
             TextField(
               controller: _nameController,
               decoration: const InputDecoration(
@@ -206,7 +196,6 @@ class _AuthScreenState extends State<AuthScreen> {
               ),
             ),
             const SizedBox(height: 12),
-
             TextField(
               controller: _phoneController,
               keyboardType: TextInputType.phone,
@@ -218,7 +207,6 @@ class _AuthScreenState extends State<AuthScreen> {
               ),
             ),
             const SizedBox(height: 12),
-
             DropdownButtonFormField<String>(
               value: _governorate,
               decoration: const InputDecoration(
@@ -232,7 +220,6 @@ class _AuthScreenState extends State<AuthScreen> {
               onChanged: (v) => setState(() => _governorate = v!),
             ),
             const SizedBox(height: 12),
-
             TextField(
               controller: _districtController,
               decoration: const InputDecoration(
@@ -241,8 +228,6 @@ class _AuthScreenState extends State<AuthScreen> {
                 border: OutlineInputBorder(),
               ),
             ),
-
-            // حقول إضافية إذا كان الحساب لصاحب معرض
             if (_role == 'showroom') ...[
               const SizedBox(height: 20),
               const Divider(),
@@ -279,7 +264,6 @@ class _AuthScreenState extends State<AuthScreen> {
                 ),
               ),
             ],
-
             const SizedBox(height: 24),
             SizedBox(
               width: double.infinity,
@@ -315,9 +299,6 @@ class _AuthScreenState extends State<AuthScreen> {
   }
 }
 
-// ============================================================================
-// 2. شاشة «حسابي» لإدارة الإعلانات والاشتراك
-// ============================================================================
 class ProfileScreen extends StatefulWidget {
   const ProfileScreen({super.key});
 
@@ -330,7 +311,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
 
   @override
   Widget build(BuildContext context) {
-    // إذا لم يسجل الدخول بعد، نعرض شاشة التسجيل مباشرة
     if (_currentUser == null) {
       return AuthScreen(
         onAuthSuccess: (user) => setState(() => _currentUser = user),
@@ -355,7 +335,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
-          // بطاقة معلومات المستخدم
           Card(
             child: ListTile(
               leading: CircleAvatar(
@@ -377,8 +356,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
             ),
           ),
           const SizedBox(height: 16),
-
-          // كود الدعوة والمشاركة
           Card(
             child: ListTile(
               leading: const Icon(Icons.card_giftcard, color: Color(0xFF0F8A5F)),
@@ -396,8 +373,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
             ),
           ),
           const SizedBox(height: 16),
-
-          // زر سريع للانتقال لشاشة الدفع (تجديد أو نشر)
           ElevatedButton.icon(
             style: ElevatedButton.styleFrom(
               backgroundColor: const Color(0xFF0F8A5F),
