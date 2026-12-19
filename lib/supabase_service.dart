@@ -1,8 +1,6 @@
 import 'dart:typed_data';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
-typedef CarMap = Map<String, dynamic>;
-
 class SupabaseService {
   static const String supabaseUrl = 'https://xcrbhllhztjodbgvpgcb.supabase.co';
   static const String supabaseAnonKey = 'sb_publishable_ZldvCBEQdSfq5nxlNclPYg_B_yssvEU';
@@ -16,60 +14,49 @@ class SupabaseService {
     );
   }
 
-  static Future<List<CarMap>> fetchActiveCars({
-    String? brand,
-    String? governorate,
-    bool? acceptsTrade,
-  }) async {
-    var query = client
+  /// جلب جميع الإعلانات النشطة أو التجريبية مع صورها وحالة توثيق المعرض ورقم هاتف البائع
+  static Future<List>> fetchActiveCars() async {
+    final res = await client
         .from('cars')
-        .select('*, showrooms(name, is_verified), car_images(image_url, image_type)')
-        .inFilter('status', ['trial_active', 'active']);
-
-    if (brand != null && brand.isNotEmpty) {
-      query = query.eq('brand', brand);
-    }
-    if (governorate != null && governorate.isNotEmpty) {
-      query = query.eq('governorate', governorate);
-    }
-    if (acceptsTrade == true) {
-      query = query.eq('accepts_trade', true);
-    }
-
-    final response = await query
-        .order('is_featured', ascending: false)
+        .select('*, car_images(*), showrooms(is_verified), users(full_name, phone)')
+        .inFilter('status', ['active', 'trial_active'])
         .order('created_at', ascending: false);
-    return List<CarMap>.from(response);
+    return List>.from(res);
   }
 
-  static Future<String> createCarListing(CarMap carData) async {
-    final response = await client
-        .from('cars')
-        .insert(carData)
-        .select('id')
-        .single();
-    return response['id'] as String;
-  }
-
+  /// رفع صورة (سيارة أو حادث أو وصل دفع) إلى التخزين السحابي وإرجاع رابطها العام
   static Future<String> uploadImage({
     required String bucket,
     required String fileName,
     required Uint8List fileBytes,
-    String contentType = 'image/jpeg',
   }) async {
-    final path = '${DateTime.now().millisecondsSinceEpoch}_$fileName';
+    final uniqueName = '${DateTime.now().millisecondsSinceEpoch}_$fileName';
+    final path = 'uploads/$uniqueName';
+
     await client.storage.from(bucket).uploadBinary(
           path,
           fileBytes,
-          fileOptions: FileOptions(contentType: contentType, upsert: false),
+          fileOptions: const FileOptions(upsert: true),
         );
+
     return client.storage.from(bucket).getPublicUrl(path);
   }
 
+  /// إنشاء سجل إعلان سيارة جديد وإرجاع معرّف السيارة (id)
+  static Future<String> createCarListing(Map<String, dynamic> carData) async {
+    final res = await client
+        .from('cars')
+        .insert(carData)
+        .select('id')
+        .single();
+    return res['id'].toString();
+  }
+
+  /// ربط رابط صورة مرفوعة بجدول صور السيارات (car_images)
   static Future<void> addCarImageRecord({
     required String carId,
     required String imageUrl,
-    String imageType = 'normal',
+    required String imageType,
     bool plateMasked = true,
   }) async {
     await client.from('car_images').insert({
@@ -80,36 +67,23 @@ class SupabaseService {
     });
   }
 
-  static Future<void> submitPayment({
+  /// إرسال وصل دفع (زين كاش / الرافدين) للمراجعة في admin.html
+  static Future<void> submitPaymentReceipt({
     required String userId,
-    required String? carId,
-    required String paymentType,
     required String method,
-    required int amountIqd,
-    required String receiptImageUrl,
-    String? transactionRef,
+    required double amount,
+    required String receiptUrl,
+    String? carId,
+    String? notes,
   }) async {
     await client.from('payments').insert({
       'user_id': userId,
-      'car_id': carId,
-      'payment_type': paymentType,
+      if (carId != null) 'car_id': carId,
       'method': method,
-      'amount_iqd': amountIqd,
-      'receipt_image_url': receiptImageUrl,
-      'transaction_ref': transactionRef,
+      'amount': amount,
+      'receipt_url': receiptUrl,
       'status': 'pending',
-    });
-  }
-
-  static Future<void> submitReport({
-    required String carId,
-    required String reason,
-    String? details,
-  }) async {
-    await client.from('reports').insert({
-      'car_id': carId,
-      'reason': reason,
-      'details': details,
+      'notes': notes,
     });
   }
 }

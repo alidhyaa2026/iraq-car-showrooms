@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
+import 'package:url_launcher/url_launcher.dart';
 import 'auth_and_profile.dart';
 import 'car_details_and_payment.dart';
 import 'supabase_service.dart';
@@ -98,6 +99,8 @@ class CarListing {
   final String vinNumber;
   final String categoryTag;
   final String? imageUrl;
+  final String sellerPhone;
+  final String sellerName;
 
   const CarListing({
     required this.id,
@@ -117,6 +120,8 @@ class CarListing {
     this.vinNumber = '',
     this.categoryTag = 'وصل حديثاً',
     this.imageUrl,
+    this.sellerPhone = '',
+    this.sellerName = '',
   });
 
   factory CarListing.fromSupabase(Map<String, dynamic> map) {
@@ -140,6 +145,14 @@ class CarListing {
       if (normalImg is Map && normalImg['image_url'] != null) {
         firstImage = normalImg['image_url'].toString();
       }
+    }
+
+    String phone = '';
+    String name = '';
+    final userObj = map['users'];
+    if (userObj is Map) {
+      phone = (userObj['phone'] ?? '').toString().trim();
+      name = (userObj['full_name'] ?? '').toString().trim();
     }
 
     final vin = (map['vin_number'] ?? '').toString().trim();
@@ -171,6 +184,8 @@ class CarListing {
       vinNumber: vin,
       categoryTag: tag,
       imageUrl: firstImage,
+      sellerPhone: phone,
+      sellerName: name,
     );
   }
 }
@@ -427,45 +442,55 @@ class _HomeScreenState extends State<HomeScreen> {
           Container(
             padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
             color: Theme.of(context).colorScheme.primary,
-            child: TextField(
-              onChanged: (v) => setState(() => _searchQuery = v.trim()),
-              decoration: InputDecoration(
-                hintText: 'ابحث عن نوع السيارة، الموديل، أو المحافظة...',
-                prefixIcon: const Icon(Icons.search),
-                filled: true,
-                fillColor: Theme.of(context).colorScheme.surface,
-                contentPadding: const EdgeInsets.symmetric(vertical: 0),
-                border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(14),
-                  borderSide: BorderSide.none,
+            child: Center(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 1100),
+                child: TextField(
+                  onChanged: (v) => setState(() => _searchQuery = v.trim()),
+                  decoration: InputDecoration(
+                    hintText: 'ابحث عن نوع السيارة، الموديل، أو المحافظة...',
+                    prefixIcon: const Icon(Icons.search),
+                    filled: true,
+                    fillColor: Theme.of(context).colorScheme.surface,
+                    contentPadding: const EdgeInsets.symmetric(vertical: 0),
+                    border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(14),
+                      borderSide: BorderSide.none,
+                    ),
+                  ),
                 ),
               ),
             ),
           ),
           SizedBox(
             height: 52,
-            child: ListView.separated(
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-              scrollDirection: Axis.horizontal,
-              itemCount: _categories.length,
-              separatorBuilder: (_, __) => const SizedBox(width: 8),
-              itemBuilder: (context, index) {
-                final cat = _categories[index];
-                final isSelected = cat == _selectedCategory;
-                return ChoiceChip(
-                  label: Text(cat),
-                  selected: isSelected,
-                  onSelected: (_) => setState(() => _selectedCategory = cat),
-                  selectedColor: Theme.of(context).colorScheme.primary,
-                  labelStyle: TextStyle(
-                    color: isSelected
-                        ? Colors.white
-                        : Theme.of(context).colorScheme.onSurface,
-                    fontWeight: FontWeight.w600,
-                    fontSize: 12.5,
-                  ),
-                );
-              },
+            child: Center(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 1100),
+                child: ListView.separated(
+                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                  scrollDirection: Axis.horizontal,
+                  itemCount: _categories.length,
+                  separatorBuilder: (_, __) => const SizedBox(width: 8),
+                  itemBuilder: (context, index) {
+                    final cat = _categories[index];
+                    final isSelected = cat == _selectedCategory;
+                    return ChoiceChip(
+                      label: Text(cat),
+                      selected: isSelected,
+                      onSelected: (_) => setState(() => _selectedCategory = cat),
+                      selectedColor: Theme.of(context).colorScheme.primary,
+                      labelStyle: TextStyle(
+                        color: isSelected
+                            ? Colors.white
+                            : Theme.of(context).colorScheme.onSurface,
+                        fontWeight: FontWeight.w600,
+                        fontSize: 12.5,
+                      ),
+                    );
+                  },
+                ),
+              ),
             ),
           ),
           Expanded(
@@ -512,12 +537,47 @@ class _HomeScreenState extends State<HomeScreen> {
                           )
                         : RefreshIndicator(
                             onRefresh: _loadCarsFromSupabase,
-                            child: ListView.builder(
-                              padding:
-                                  const EdgeInsets.fromLTRB(16, 6, 16, 90),
-                              itemCount: filteredCars.length,
-                              itemBuilder: (context, index) =>
-                                  _CarCard(car: filteredCars[index]),
+                            child: LayoutBuilder(
+                              builder: (context, constraints) {
+                                final width = constraints.maxWidth;
+                                int crossAxisCount = 1;
+                                if (width >= 1050) {
+                                  crossAxisCount = 3;
+                                } else if (width >= 700) {
+                                  crossAxisCount = 2;
+                                }
+
+                                if (crossAxisCount == 1) {
+                                  return ListView.builder(
+                                    padding: const EdgeInsets.fromLTRB(
+                                        16, 6, 16, 90),
+                                    itemCount: filteredCars.length,
+                                    itemBuilder: (context, index) =>
+                                        _CarCard(car: filteredCars[index]),
+                                  );
+                                }
+
+                                return Center(
+                                  child: ConstrainedBox(
+                                    constraints:
+                                        const BoxConstraints(maxWidth: 1180),
+                                    child: GridView.builder(
+                                      padding: const EdgeInsets.fromLTRB(
+                                          16, 10, 16, 90),
+                                      gridDelegate:
+                                          SliverGridDelegateWithFixedCrossAxisCount(
+                                        crossAxisCount: crossAxisCount,
+                                        crossAxisSpacing: 16,
+                                        mainAxisSpacing: 16,
+                                        childAspectRatio: 0.94,
+                                      ),
+                                      itemCount: filteredCars.length,
+                                      itemBuilder: (context, index) =>
+                                          _CarCard(car: filteredCars[index]),
+                                    ),
+                                  ),
+                                );
+                              },
                             ),
                           ),
           ),
@@ -531,11 +591,42 @@ class _CarCard extends StatelessWidget {
   final CarListing car;
   const _CarCard({required this.car});
 
+  Future<void> _openWhatsApp(BuildContext context) async {
+    final raw = car.sellerPhone.replaceAll(RegExp(r'\D'), '');
+    if (raw.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('رقم هاتف البائع غير متوفر لهذا الإعلان'),
+        ),
+      );
+      return;
+    }
+
+    String intlPhone = raw;
+    if (intlPhone.startsWith('0')) {
+      intlPhone = '964${intlPhone.substring(1)}';
+    } else if (!intlPhone.startsWith('964') && intlPhone.length == 10) {
+      intlPhone = '964$intlPhone';
+    }
+
+    final message = Uri.encodeComponent(
+      'السلام عليكم، أستفسر عن سيارتك المعروضة في تطبيق معارض العراق الإلكترونية: ${car.brand} ${car.model} (${car.year}) بسعر ${car.priceText}.',
+    );
+    final url = Uri.parse('https://wa.me/$intlPhone?text=$message');
+
+    final launched = await launchUrl(url, mode: LaunchMode.externalApplication);
+    if (!launched && context.mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('تعذر فتح واتساب على هذا الجهاز')),
+      );
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final accentGreen = Theme.of(context).colorScheme.secondary;
     return Card(
-      margin: const EdgeInsets.only(bottom: 16),
+      margin: const EdgeInsets.only(bottom: 12),
       clipBehavior: Clip.antiAlias,
       elevation: 2,
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
@@ -549,9 +640,8 @@ class _CarCard extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            SizedBox(
-              height: 185,
-              width: double.infinity,
+            AspectRatio(
+              aspectRatio: 16 / 9,
               child: Stack(
                 fit: StackFit.expand,
                 children: [
@@ -570,8 +660,8 @@ class _CarCard extends StatelessWidget {
                   else
                     _placeholderCarBox(),
                   Positioned(
-                    top: 12,
-                    right: 12,
+                    top: 10,
+                    right: 10,
                     child: Wrap(
                       spacing: 6,
                       children: [
@@ -590,8 +680,8 @@ class _CarCard extends StatelessWidget {
                   ),
                   if (car.acceptsTrade)
                     const Positioned(
-                      bottom: 12,
-                      right: 12,
+                      bottom: 10,
+                      right: 10,
                       child: _StatusBadge(
                         text: 'يقبل المراوس',
                         color: Color(0xFFD97706),
@@ -601,7 +691,7 @@ class _CarCard extends StatelessWidget {
               ),
             ),
             Padding(
-              padding: const EdgeInsets.all(14),
+              padding: const EdgeInsets.all(12),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
@@ -611,27 +701,32 @@ class _CarCard extends StatelessWidget {
                       Expanded(
                         child: Text(
                           '${car.brand} ${car.model} - ${car.year}',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
                           style: const TextStyle(
-                            fontSize: 16.5,
+                            fontSize: 15.5,
                             fontWeight: FontWeight.bold,
                           ),
                         ),
                       ),
+                      const SizedBox(width: 6),
                       Text(
                         car.priceText,
                         style: TextStyle(
-                          fontSize: 17,
+                          fontSize: 16,
                           fontWeight: FontWeight.w800,
                           color: accentGreen,
                         ),
                       ),
                     ],
                   ),
-                  const SizedBox(height: 6),
+                  const SizedBox(height: 5),
                   Text(
                     '${car.governorate} • ${car.importSpec} • ${car.plateType} • ${car.fuel}',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
                     style: TextStyle(
-                      fontSize: 12.5,
+                      fontSize: 12,
                       color: Theme.of(context)
                           .colorScheme
                           .onSurface
@@ -655,10 +750,10 @@ class _CarCard extends StatelessWidget {
                               );
                             }
                           },
-                          icon: const Icon(Icons.copy, size: 16),
+                          icon: const Icon(Icons.copy, size: 15),
                           label: Text(
                             car.hasVin ? 'نسخ الشاصي' : 'بدون شاصي',
-                            style: const TextStyle(fontSize: 12),
+                            style: const TextStyle(fontSize: 11.5),
                           ),
                         ),
                       ),
@@ -669,11 +764,11 @@ class _CarCard extends StatelessWidget {
                             backgroundColor: const Color(0xFF25D366),
                             foregroundColor: Colors.white,
                           ),
-                          onPressed: () {},
-                          icon: const Icon(Icons.chat, size: 16),
+                          onPressed: () => _openWhatsApp(context),
+                          icon: const Icon(Icons.chat, size: 15),
                           label: const Text(
                             'واتساب البائع',
-                            style: TextStyle(fontSize: 12),
+                            style: TextStyle(fontSize: 11.5),
                           ),
                         ),
                       ),
@@ -833,7 +928,6 @@ class _AddCarWizardScreenState extends State<AddCarWizardScreen> {
     setState(() => _isPublishing = true);
 
     try {
-      // جلب user_id المحفوظ تلقائياً لربطه بالإعلان
       final savedUser = await AuthSessionStorage.loadUser();
       final String? userId = savedUser?['id']?.toString();
 
@@ -970,7 +1064,12 @@ class _AddCarWizardScreenState extends State<AddCarWizardScreen> {
           Expanded(
             child: SingleChildScrollView(
               padding: const EdgeInsets.all(16),
-              child: _buildCurrentStep(),
+              child: Center(
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 680),
+                  child: _buildCurrentStep(),
+                ),
+              ),
             ),
           ),
           SafeArea(
