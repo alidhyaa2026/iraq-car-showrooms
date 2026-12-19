@@ -1,6 +1,9 @@
 import 'dart:typed_data';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+typedef CarMap = Map<String, dynamic>;
+typedef CarList = List<CarMap>;
+
 class SupabaseService {
   static const String supabaseUrl = 'https://xcrbhllhztjodbgvpgcb.supabase.co';
   static const String supabaseAnonKey = 'sb_publishable_ZldvCBEQdSfq5nxlNclPYg_B_yssvEU';
@@ -15,13 +18,13 @@ class SupabaseService {
   }
 
   /// جلب جميع الإعلانات النشطة أو التجريبية مع صورها وحالة توثيق المعرض ورقم هاتف البائع
-static Future<List>> fetchActiveCars() async {
+  static Future<CarList> fetchActiveCars() async {
     final res = await client
         .from('cars')
         .select('*, car_images(*), showrooms(is_verified), users(full_name, phone)')
         .inFilter('status', ['active', 'trial_active'])
         .order('created_at', ascending: false);
-return List>.from(res);
+    return CarList.from(res);
   }
 
   /// رفع صورة (سيارة أو حادث أو وصل دفع) إلى التخزين السحابي وإرجاع رابطها العام
@@ -43,7 +46,7 @@ return List>.from(res);
   }
 
   /// إنشاء سجل إعلان سيارة جديد وإرجاع معرّف السيارة (id)
-  static Future<String> createCarListing(Map<String, dynamic> carData) async {
+  static Future<String> createCarListing(CarMap carData) async {
     final res = await client
         .from('cars')
         .insert(carData)
