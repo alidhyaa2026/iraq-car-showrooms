@@ -4,7 +4,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 typedef CarMap = Map<String, dynamic>;
 
 class SupabaseService {
-  static const String supabaseUrl = 'https://xcrbhllhztjodbgvpgcb.supabase.co/rest/v1/';
+  static const String supabaseUrl = 'https://xcrbhllhztjodbgvpgcb.supabase.co';
   static const String supabaseAnonKey = 'sb_publishable_ZldvCBEQdSfq5nxlNclPYg_B_yssvEU';
 
   static SupabaseClient get client => Supabase.instance.client;
