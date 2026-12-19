@@ -35,7 +35,7 @@ class _IraqCarShowroomsAppState extends State<IraqCarShowroomsApp> {
 
     return MaterialApp(
       debugShowCheckedModeBanner: false,
-      title: 'معارض العراق الألكترونية للسيارات',
+      title: 'معارض العراق الإلكترونية للسيارات',
       themeMode: _themeMode,
       theme: ThemeData(
         useMaterial3: true,
@@ -97,6 +97,7 @@ class CarListing {
   final bool acceptsTrade;
   final String vinNumber;
   final String categoryTag;
+  final String? imageUrl;
 
   const CarListing({
     required this.id,
@@ -111,68 +112,68 @@ class CarListing {
     required this.fuel,
     required this.condition,
     this.isShowroomVerified = false,
-    this.hasVin = true,
+    this.hasVin = false,
     this.acceptsTrade = false,
     this.vinNumber = '',
     this.categoryTag = 'وصل حديثاً',
+    this.imageUrl,
   });
-}
 
-final List<CarListing> demoCars = [
-  const CarListing(
-    id: '1',
-    brand: 'تويوتا',
-    model: 'كامري LE',
-    year: 2022,
-    priceText: '\$21,500',
-    governorate: 'واسط - الكوت',
-    plateType: 'واسط خصوصي',
-    importSpec: 'أمريكي',
-    mileage: '32,000 ميل',
-    fuel: 'هايبرد',
-    condition: 'حادث بسيط / بدون صبغ عام',
-    isShowroomVerified: true,
-    hasVin: true,
-    acceptsTrade: true,
-    vinNumber: '4T1G11AK5NU001234',
-    categoryTag: 'لقطات اليوم',
-  ),
-  const CarListing(
-    id: '2',
-    brand: 'كيا',
-    model: 'سورينتو',
-    year: 2023,
-    priceText: '\$28,900',
-    governorate: 'بغداد - المنصور',
-    plateType: 'بغداد خصوصي',
-    importSpec: 'خليجي',
-    mileage: '14,000 كم',
-    fuel: 'بنزين',
-    condition: 'كلين تايتل / بحالة الوكالة',
-    isShowroomVerified: true,
-    hasVin: true,
-    acceptsTrade: false,
-    vinNumber: '5XYRGDLF1PG123456',
-    categoryTag: 'وصل حديثاً',
-  ),
-  const CarListing(
-    id: '3',
-    brand: 'هيونداي',
-    model: 'إلنترا',
-    year: 2020,
-    priceText: '13,800,000 د.ع',
-    governorate: 'النجف',
-    plateType: 'أربيل',
-    importSpec: 'كوري',
-    mileage: '68,000 كم',
-    fuel: 'بنزين',
-    condition: 'صبغ قطعتين فقط',
-    isShowroomVerified: false,
-    hasVin: false,
-    acceptsTrade: true,
-    categoryTag: 'أقل من 10 شدات',
-  ),
-];
+  factory CarListing.fromSupabase(Map<String, dynamic> map) {
+    final priceNum = num.tryParse('${map['price'] ?? 0}') ?? 0;
+    final currency = (map['currency'] ?? 'USD').toString();
+    final formattedPrice = currency == 'IQD'
+        ? '${priceNum.toStringAsFixed(0)} د.ع'
+        : '\$${priceNum.toStringAsFixed(priceNum % 1 == 0 ? 0 : 2)}';
+
+    final showroom = map['showrooms'];
+    final bool verified =
+        showroom is Map && (showroom['is_verified'] == true);
+
+    String? firstImage;
+    final images = map['car_images'];
+    if (images is List && images.isNotEmpty) {
+      final normalImg = images.firstWhere(
+        (img) => img is Map && img['image_type'] == 'normal',
+        orElse: () => images.first,
+      );
+      if (normalImg is Map && normalImg['image_url'] != null) {
+        firstImage = normalImg['image_url'].toString();
+      }
+    }
+
+    final vin = (map['vin_number'] ?? '').toString().trim();
+
+    String tag = 'وصل حديثاً';
+    if (map['import_spec'] == 'وكالة / صفر') {
+      tag = 'سيارات صفر';
+    } else if (currency == 'USD' && priceNum > 0 && priceNum < 10000) {
+      tag = 'أقل من 10 شدات';
+    }
+
+    return CarListing(
+      id: (map['id'] ?? '').toString(),
+      brand: (map['brand'] ?? '').toString(),
+      model: (map['model'] ?? '').toString(),
+      year: int.tryParse('${map['year'] ?? 2022}') ?? 2022,
+      priceText: formattedPrice,
+      governorate: (map['governorate'] ?? 'العراق').toString(),
+      plateType: (map['plate_type'] ?? 'خصوصي').toString(),
+      importSpec: (map['import_spec'] ?? 'أمريكي').toString(),
+      mileage: (map['mileage'] ?? 'غير محدد').toString(),
+      fuel: (map['fuel_type'] ?? 'بنزين').toString(),
+      condition: (map['status'] == 'trial_active')
+          ? 'تجربة مجانية'
+          : 'إعلان موثق',
+      isShowroomVerified: verified,
+      hasVin: vin.isNotEmpty,
+      acceptsTrade: map['accepts_trade'] == true,
+      vinNumber: vin,
+      categoryTag: tag,
+      imageUrl: firstImage,
+    );
+  }
+}
 
 class MainShell extends StatefulWidget {
   final VoidCallback onToggleTheme;
@@ -190,19 +191,30 @@ class MainShell extends StatefulWidget {
 
 class _MainShellState extends State<MainShell> {
   int _currentIndex = 0;
+  int _homeRefreshKey = 0;
 
-  void _openAddCarWizard() {
-    Navigator.of(context).push(
+  Future<void> _openAddCarWizard() async {
+    final published = await Navigator.of(context).push<bool>(
       MaterialPageRoute(
         builder: (_) => const AddCarWizardScreen(),
       ),
     );
+    if (published == true && mounted) {
+      setState(() {
+        _currentIndex = 0;
+        _homeRefreshKey++;
+      });
+    }
   }
 
   @override
   Widget build(BuildContext context) {
     final pages = [
-      HomeScreen(onToggleTheme: widget.onToggleTheme, isDark: widget.isDark),
+      HomeScreen(
+        key: ValueKey(_homeRefreshKey),
+        onToggleTheme: widget.onToggleTheme,
+        isDark: widget.isDark,
+      ),
       const _PlaceholderPage(
         title: 'المعارض المعتمدة',
         subtitle: 'تصفح المعارض الموثقة حسب المحافظة مع الخريطة وأوقات العمل.',
@@ -329,7 +341,6 @@ class HomeScreen extends StatefulWidget {
 class _HomeScreenState extends State<HomeScreen> {
   final List<String> _categories = const [
     'الكل',
-    'لقطات اليوم',
     'وصل حديثاً',
     'سيارات صفر',
     'أقل من 10 شدات',
@@ -338,10 +349,41 @@ class _HomeScreenState extends State<HomeScreen> {
 
   String _selectedCategory = 'الكل';
   String _searchQuery = '';
+  bool _isLoading = true;
+  String? _errorMessage;
+  List<CarListing> _allCars = [];
+
+  @override
+  void initState() {
+    super.initState();
+    _loadCarsFromSupabase();
+  }
+
+  Future<void> _loadCarsFromSupabase() async {
+    setState(() {
+      _isLoading = true;
+      _errorMessage = null;
+    });
+    try {
+      final rows = await SupabaseService.fetchActiveCars();
+      final cars = rows.map((row) => CarListing.fromSupabase(row)).toList();
+      if (!mounted) return;
+      setState(() {
+        _allCars = cars;
+        _isLoading = false;
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _errorMessage = 'تعذر جلب الإعلانات من قاعدة البيانات: $e';
+        _isLoading = false;
+      });
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
-    final filteredCars = demoCars.where((car) {
+    final filteredCars = _allCars.where((car) {
       final matchesCategory = _selectedCategory == 'الكل' ||
           (_selectedCategory == 'يقبل المراوس'
               ? car.acceptsTrade
@@ -368,6 +410,11 @@ class _HomeScreenState extends State<HomeScreen> {
           ],
         ),
         actions: [
+          IconButton(
+            tooltip: 'تحديث الإعلانات',
+            icon: const Icon(Icons.refresh),
+            onPressed: _loadCarsFromSupabase,
+          ),
           IconButton(
             tooltip: widget.isDark ? 'الوضع النهاري' : 'الوضع الليلي',
             icon: Icon(widget.isDark ? Icons.light_mode : Icons.dark_mode),
@@ -422,13 +469,57 @@ class _HomeScreenState extends State<HomeScreen> {
             ),
           ),
           Expanded(
-            child: ListView.builder(
-              padding: const EdgeInsets.fromLTRB(16, 6, 16, 90),
-              itemCount: filteredCars.length,
-              itemBuilder: (context, index) {
-                return _CarCard(car: filteredCars[index]);
-              },
-            ),
+            child: _isLoading
+                ? const Center(child: CircularProgressIndicator())
+                : _errorMessage != null
+                    ? Center(
+                        child: Padding(
+                          padding: const EdgeInsets.all(24),
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              const Icon(Icons.wifi_off,
+                                  size: 48, color: Colors.red),
+                              const SizedBox(height: 12),
+                              Text(_errorMessage!, textAlign: TextAlign.center),
+                              const SizedBox(height: 12),
+                              ElevatedButton(
+                                onPressed: _loadCarsFromSupabase,
+                                child: const Text('إعادة المحاولة'),
+                              ),
+                            ],
+                          ),
+                        ),
+                      )
+                    : filteredCars.isEmpty
+                        ? RefreshIndicator(
+                            onRefresh: _loadCarsFromSupabase,
+                            child: ListView(
+                              children: const [
+                                SizedBox(height: 80),
+                                Icon(Icons.directions_car_outlined,
+                                    size: 64, color: Colors.grey),
+                                SizedBox(height: 12),
+                                Center(
+                                  child: Text(
+                                    'لا توجد سيارات منشورة مطابقة حالياً.\nاضغط زر (+) لإضافة أول سيارة!',
+                                    textAlign: TextAlign.center,
+                                    style: TextStyle(color: Colors.grey),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          )
+                        : RefreshIndicator(
+                            onRefresh: _loadCarsFromSupabase,
+                            child: ListView.builder(
+                              padding:
+                                  const EdgeInsets.fromLTRB(16, 6, 16, 90),
+                              itemCount: filteredCars.length,
+                              itemBuilder: (context, index) =>
+                                  _CarCard(car: filteredCars[index]),
+                            ),
+                          ),
           ),
         ],
       ),
@@ -438,13 +529,11 @@ class _HomeScreenState extends State<HomeScreen> {
 
 class _CarCard extends StatelessWidget {
   final CarListing car;
-
   const _CarCard({required this.car});
 
   @override
   Widget build(BuildContext context) {
     final accentGreen = Theme.of(context).colorScheme.secondary;
-
     return Card(
       margin: const EdgeInsets.only(bottom: 16),
       clipBehavior: Clip.antiAlias,
@@ -454,33 +543,32 @@ class _CarCard extends StatelessWidget {
         onTap: () {
           Navigator.push(
             context,
-            MaterialPageRoute(
-              builder: (_) => CarDetailsScreen(car: car),
-            ),
+            MaterialPageRoute(builder: (_) => CarDetailsScreen(car: car)),
           );
         },
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Container(
-              height: 175,
+            SizedBox(
+              height: 185,
               width: double.infinity,
-              decoration: const BoxDecoration(
-                gradient: LinearGradient(
-                  colors: [Color(0xFF1E3A5F), Color(0xFF0F2C59)],
-                  begin: Alignment.topRight,
-                  end: Alignment.bottomLeft,
-                ),
-              ),
               child: Stack(
+                fit: StackFit.expand,
                 children: [
-                  const Center(
-                    child: Icon(
-                      Icons.directions_car_filled_rounded,
-                      size: 84,
-                      color: Colors.white54,
-                    ),
-                  ),
+                  if (car.imageUrl != null && car.imageUrl!.isNotEmpty)
+                    Image.network(
+                      car.imageUrl!,
+                      fit: BoxFit.cover,
+                      errorBuilder: (_, __, ___) => _placeholderCarBox(),
+                      loadingBuilder: (context, child, progress) {
+                        if (progress == null) return child;
+                        return const Center(
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        );
+                      },
+                    )
+                  else
+                    _placeholderCarBox(),
                   Positioned(
                     top: 12,
                     right: 12,
@@ -541,7 +629,7 @@ class _CarCard extends StatelessWidget {
                   ),
                   const SizedBox(height: 6),
                   Text(
-                    '${car.governorate} • ${car.importSpec} • ${car.plateType} • ${car.mileage}',
+                    '${car.governorate} • ${car.importSpec} • ${car.plateType} • ${car.fuel}',
                     style: TextStyle(
                       fontSize: 12.5,
                       color: Theme.of(context)
@@ -599,12 +687,30 @@ class _CarCard extends StatelessWidget {
       ),
     );
   }
+
+  Widget _placeholderCarBox() {
+    return Container(
+      decoration: const BoxDecoration(
+        gradient: LinearGradient(
+          colors: [Color(0xFF1E3A5F), Color(0xFF0F2C59)],
+          begin: Alignment.topRight,
+          end: Alignment.bottomLeft,
+        ),
+      ),
+      child: const Center(
+        child: Icon(
+          Icons.directions_car_filled_rounded,
+          size: 84,
+          color: Colors.white54,
+        ),
+      ),
+    );
+  }
 }
 
 class _StatusBadge extends StatelessWidget {
   final String text;
   final Color color;
-
   const _StatusBadge({required this.text, required this.color});
 
   @override
@@ -784,7 +890,7 @@ class _AddCarWizardScreenState extends State<AddCarWizardScreen> {
             ),
           ),
         );
-        Navigator.pop(context);
+        Navigator.pop(context, true);
       } else {
         Navigator.pushReplacement(
           context,
@@ -829,11 +935,8 @@ class _AddCarWizardScreenState extends State<AddCarWizardScreen> {
       '3. الصور والشاصي',
       '4. المعاينة والنشر',
     ];
-
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('إضافة سيارة جديدة'),
-      ),
+      appBar: AppBar(title: const Text('إضافة سيارة جديدة')),
       body: Column(
         children: [
           Container(
@@ -947,14 +1050,20 @@ class _AddCarWizardScreenState extends State<AddCarWizardScreen> {
             _buildDropdown(
               'المحافظة',
               _governorate,
-              ['واسط', 'بغداد', 'البصرة', 'النجف', 'كربلاء', 'بابل', 'أربيل', 'الموصل'],
+              [
+                'واسط', 'بغداد', 'البصرة', 'النجف',
+                'كربلاء', 'بابل', 'أربيل', 'الموصل',
+              ],
               (v) => setState(() => _governorate = v!),
             ),
             const SizedBox(height: 12),
             _buildDropdown(
               'نوع اللوحة / الترقيم',
               _plateType,
-              ['واسط خصوصي', 'بغداد خصوصي', 'أربيل', 'دهوك', 'فحص مؤقت', 'منفيست'],
+              [
+                'واسط خصوصي', 'بغداد خصوصي', 'أربيل',
+                'دهوك', 'فحص مؤقت', 'منفيست',
+              ],
               (v) => setState(() => _plateType = v!),
             ),
             const SizedBox(height: 12),
@@ -988,7 +1097,6 @@ class _AddCarWizardScreenState extends State<AddCarWizardScreen> {
             ),
           ],
         );
-
       case 1:
         return Column(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -1040,7 +1148,6 @@ class _AddCarWizardScreenState extends State<AddCarWizardScreen> {
             ],
           ],
         );
-
       case 2:
         return Column(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -1087,7 +1194,6 @@ class _AddCarWizardScreenState extends State<AddCarWizardScreen> {
             ),
           ],
         );
-
       default:
         return Column(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -1175,7 +1281,6 @@ class _PlaceholderPage extends StatelessWidget {
   final String title;
   final String subtitle;
   final IconData icon;
-
   const _PlaceholderPage({
     required this.title,
     required this.subtitle,
@@ -1196,7 +1301,10 @@ class _PlaceholderPage extends StatelessWidget {
               const SizedBox(height: 16),
               Text(
                 title,
-                style: const TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
+                style: const TextStyle(
+                  fontSize: 20,
+                  fontWeight: FontWeight.bold,
+                ),
               ),
               const SizedBox(height: 8),
               Text(
