@@ -1,9 +1,43 @@
+import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'supabase_service.dart';
 import 'car_details_and_payment.dart';
 
 typedef JsonMap = Map<String, dynamic>;
+
+class AuthSessionStorage {
+  static const String _userKey = 'saved_user_profile';
+
+  static Future<void> saveUser(JsonMap user) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(_userKey, jsonEncode(user));
+  }
+
+  static Future<JsonMap?> loadUser() async {
+    final prefs = await SharedPreferences.getInstance();
+    final raw = prefs.getString(_userKey);
+    if (raw == null || raw.isEmpty) return null;
+    try {
+      final decoded = jsonDecode(raw);
+      if (decoded is Map<String, dynamic>) {
+        return decoded;
+      }
+      if (decoded is Map) {
+        return JsonMap.from(decoded);
+      }
+    } catch (_) {
+      return null;
+    }
+    return null;
+  }
+
+  static Future<void> clearUser() async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.remove(_userKey);
+  }
+}
 
 class AuthScreen extends StatefulWidget {
   final ValueChanged<JsonMap> onAuthSuccess;
@@ -28,24 +62,9 @@ class _AuthScreenState extends State<AuthScreen> {
   bool _isLoading = false;
 
   final List<String> _governorates = const [
-    'واسط',
-    'بغداد',
-    'البصرة',
-    'النجف',
-    'كربلاء',
-    'بابل',
-    'ذي قار',
-    'ميسان',
-    'المثنى',
-    'الديوانية',
-    'ديالى',
-    'صلاح الدين',
-    'الأنبار',
-    'نينوى',
-    'كركوك',
-    'أربيل',
-    'السليمانية',
-    'دهوك',
+    'واسط', 'بغداد', 'البصرة', 'النجف', 'كربلاء', 'بابل',
+    'ذي قار', 'ميسان', 'المثنى', 'الديوانية', 'ديالى', 'صلاح الدين',
+    'الأنبار', 'نينوى', 'كركوك', 'أربيل', 'السليمانية', 'دهوك',
   ];
 
   @override
@@ -83,7 +102,6 @@ class _AuthScreenState extends State<AuthScreen> {
 
     try {
       final client = SupabaseService.client;
-
       final existingUser = await client
           .from('users')
           .select()
@@ -124,11 +142,14 @@ class _AuthScreenState extends State<AuthScreen> {
         }
       }
 
+      // حفظ بيانات المستخدم بشكل دائم في الجهاز / المتصفح
+      await AuthSessionStorage.saveUser(userRecord);
+
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           backgroundColor: const Color(0xFF0F8A5F),
-          content: Text('أهلاً بك، ${userRecord['full_name']}!'),
+          content: Text('أهلاً بك، ${userRecord['full_name']}! تم حفظ تسجيل دخولك.'),
         ),
       );
       widget.onAuthSuccess(userRecord);
@@ -310,9 +331,37 @@ class ProfileScreen extends StatefulWidget {
 
 class _ProfileScreenState extends State<ProfileScreen> {
   JsonMap? _currentUser;
+  bool _isRestoring = true;
+
+  @override
+  void initState() {
+    super.initState();
+    _restoreSavedUser();
+  }
+
+  Future<void> _restoreSavedUser() async {
+    final saved = await AuthSessionStorage.loadUser();
+    if (!mounted) return;
+    setState(() {
+      _currentUser = saved;
+      _isRestoring = false;
+    });
+  }
+
+  Future<void> _logout() async {
+    await AuthSessionStorage.clearUser();
+    if (!mounted) return;
+    setState(() => _currentUser = null);
+  }
 
   @override
   Widget build(BuildContext context) {
+    if (_isRestoring) {
+      return const Scaffold(
+        body: Center(child: CircularProgressIndicator()),
+      );
+    }
+
     if (_currentUser == null) {
       return AuthScreen(
         onAuthSuccess: (user) => setState(() => _currentUser = user),
@@ -330,7 +379,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
           IconButton(
             tooltip: 'تسجيل الخروج',
             icon: const Icon(Icons.logout),
-            onPressed: () => setState(() => _currentUser = null),
+            onPressed: _logout,
           ),
         ],
       ),
