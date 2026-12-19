@@ -35,7 +35,7 @@ class _IraqCarShowroomsAppState extends State<IraqCarShowroomsApp> {
 
     return MaterialApp(
       debugShowCheckedModeBanner: false,
-      title: 'معارض العراق الإلكترونية للسيارات',
+      title: 'معارض العراق الألكترونية للسيارات',
       themeMode: _themeMode,
       theme: ThemeData(
         useMaterial3: true,
@@ -656,6 +656,7 @@ class _AddCarWizardScreenState extends State<AddCarWizardScreen> {
   final _vinController = TextEditingController();
   final ImagePicker _picker = ImagePicker();
   bool _isUploading = false;
+  bool _isPublishing = false;
   final List<String> _normalPhotoUrls = [];
   final List<String> _accidentPhotoUrls = [];
 
@@ -714,15 +715,73 @@ class _AddCarWizardScreenState extends State<AddCarWizardScreen> {
     }
   }
 
-  void _nextStep() {
-    if (_step < 3) {
-      setState(() => _step++);
-    } else {
-      if (_paymentMethod == 'trial') {
+  Future<void> _publishCarToSupabase() async {
+    final modelText = _modelController.text.trim();
+    if (modelText.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('يرجى إدخال موديل السيارة أولاً')),
+      );
+      return;
+    }
+
+    setState(() => _isPublishing = true);
+
+    try {
+      final parsedPrice = double.tryParse(_priceController.text.trim()) ?? 0;
+      final isTrial = _paymentMethod == 'trial';
+      final trialEnd = DateTime.now().add(const Duration(days: 7));
+
+      final carData = <String, dynamic>{
+        'brand': _brand,
+        'model': modelText,
+        'year': int.tryParse(_year) ?? 2022,
+        'governorate': _governorate,
+        'plate_type': _plateType,
+        'import_spec': _importSpec,
+        'fuel_type': _fuelType,
+        'transmission': _transmission,
+        'price': parsedPrice,
+        'currency': _currency,
+        'is_negotiable': _isNegotiable,
+        'accepts_trade': _acceptsTrade,
+        'trade_preferences':
+            _acceptsTrade ? _tradePrefController.text.trim() : null,
+        'vin_number': _vinController.text.trim().isEmpty
+            ? null
+            : _vinController.text.trim(),
+        'status': isTrial ? 'trial_active' : 'pending_payment',
+        'trial_ends_at': isTrial ? trialEnd.toIso8601String() : null,
+      };
+
+      final carId = await SupabaseService.createCarListing(carData);
+
+      for (final url in _normalPhotoUrls) {
+        await SupabaseService.addCarImageRecord(
+          carId: carId,
+          imageUrl: url,
+          imageType: 'normal',
+          plateMasked: _maskPlateWithLogo,
+        );
+      }
+
+      for (final url in _accidentPhotoUrls) {
+        await SupabaseService.addCarImageRecord(
+          carId: carId,
+          imageUrl: url,
+          imageType: 'accident',
+          plateMasked: _maskPlateWithLogo,
+        );
+      }
+
+      if (!mounted) return;
+
+      if (isTrial) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
             backgroundColor: Color(0xFF0F8A5F),
-            content: Text('تم نشر إعلانك بنجاح ضمن التجربة المجانية (أسبوع واحد)!'),
+            content: Text(
+              'تم نشر إعلانك وحفظ الصور بنجاح ضمن التجربة المجانية (أسبوع واحد)!',
+            ),
           ),
         );
         Navigator.pop(context);
@@ -731,12 +790,30 @@ class _AddCarWizardScreenState extends State<AddCarWizardScreen> {
           context,
           MaterialPageRoute(
             builder: (_) => PaymentScreen(
-              carTitle: '$_brand ${_modelController.text} ($_year)',
+              carTitle: '$_brand $modelText ($_year)',
               isRepost: false,
             ),
           ),
         );
       }
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          backgroundColor: Colors.red.shade700,
+          content: Text('فشل حفظ الإعلان في Supabase: $e'),
+        ),
+      );
+    } finally {
+      if (mounted) setState(() => _isPublishing = false);
+    }
+  }
+
+  void _nextStep() {
+    if (_step < 3) {
+      setState(() => _step++);
+    } else {
+      _publishCarToSupabase();
     }
   }
 
@@ -798,7 +875,7 @@ class _AddCarWizardScreenState extends State<AddCarWizardScreen> {
                   if (_step > 0)
                     Expanded(
                       child: OutlinedButton(
-                        onPressed: _prevStep,
+                        onPressed: _isPublishing ? null : _prevStep,
                         child: const Text('السابق'),
                       ),
                     ),
@@ -811,14 +888,24 @@ class _AddCarWizardScreenState extends State<AddCarWizardScreen> {
                         foregroundColor: Colors.white,
                         padding: const EdgeInsets.symmetric(vertical: 14),
                       ),
-                      onPressed: _isUploading ? null : _nextStep,
-                      child: Text(
-                        _step == 3 ? 'نشر الإعلان الآن' : 'التالي',
-                        style: const TextStyle(
-                          fontSize: 15,
-                          fontWeight: FontWeight.bold,
-                        ),
-                      ),
+                      onPressed:
+                          (_isUploading || _isPublishing) ? null : _nextStep,
+                      child: _isPublishing
+                          ? const SizedBox(
+                              width: 22,
+                              height: 22,
+                              child: CircularProgressIndicator(
+                                strokeWidth: 2,
+                                color: Colors.white,
+                              ),
+                            )
+                          : Text(
+                              _step == 3 ? 'نشر الإعلان الآن' : 'التالي',
+                              style: const TextStyle(
+                                fontSize: 15,
+                                fontWeight: FontWeight.bold,
+                              ),
+                            ),
                     ),
                   ),
                 ],
@@ -1021,7 +1108,9 @@ class _AddCarWizardScreenState extends State<AddCarWizardScreen> {
                     const SizedBox(height: 6),
                     Text('المحافظة: $_governorate | اللوحة: $_plateType'),
                     Text('الوارد: $_importSpec | الوقود: $_fuelType'),
-                    Text('الصور المرفوعة: ${_normalPhotoUrls.length + _accidentPhotoUrls.length}'),
+                    Text(
+                      'الصور المرفوعة: ${_normalPhotoUrls.length + _accidentPhotoUrls.length}',
+                    ),
                     Text(
                       'السعر: ${_priceController.text.isEmpty ? "لم يحدد" : _priceController.text} $_currency',
                       style: const TextStyle(
