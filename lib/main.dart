@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:image_picker/image_picker.dart';
 import 'auth_and_profile.dart';
 import 'car_details_and_payment.dart';
 import 'supabase_service.dart';
@@ -79,9 +80,6 @@ class _IraqCarShowroomsAppState extends State<IraqCarShowroomsApp> {
   }
 }
 
-// ============================================================================
-// نموذج بيانات السيارة
-// ============================================================================
 class CarListing {
   final String id;
   final String brand;
@@ -120,7 +118,6 @@ class CarListing {
   });
 }
 
-// بيانات تجريبية جاهزة للمعاينة
 final List<CarListing> demoCars = [
   const CarListing(
     id: '1',
@@ -177,9 +174,6 @@ final List<CarListing> demoCars = [
   ),
 ];
 
-// ============================================================================
-// الهيكل الرئيسي مع الشريط السفلي (5 أزرار لسهولة التصفح بيد واحدة)
-// ============================================================================
 class MainShell extends StatefulWidget {
   final VoidCallback onToggleTheme;
   final bool isDark;
@@ -318,9 +312,6 @@ class _NavItem extends StatelessWidget {
   }
 }
 
-// ============================================================================
-// 1. الشاشة الرئيسية (Home Screen)
-// ============================================================================
 class HomeScreen extends StatefulWidget {
   final VoidCallback onToggleTheme;
   final bool isDark;
@@ -636,9 +627,6 @@ class _StatusBadge extends StatelessWidget {
   }
 }
 
-// ============================================================================
-// 2. معالج إضافة السيارة المكون من 4 خطوات
-// ============================================================================
 class AddCarWizardScreen extends StatefulWidget {
   const AddCarWizardScreen({super.key});
 
@@ -666,8 +654,10 @@ class _AddCarWizardScreenState extends State<AddCarWizardScreen> {
 
   bool _maskPlateWithLogo = true;
   final _vinController = TextEditingController();
-  int _normalPhotosCount = 0;
-  int _accidentPhotosCount = 0;
+  final ImagePicker _picker = ImagePicker();
+  bool _isUploading = false;
+  final List<String> _normalPhotoUrls = [];
+  final List<String> _accidentPhotoUrls = [];
 
   String _paymentMethod = 'trial';
 
@@ -678,6 +668,50 @@ class _AddCarWizardScreenState extends State<AddCarWizardScreen> {
     _tradePrefController.dispose();
     _vinController.dispose();
     super.dispose();
+  }
+
+  Future<void> _pickAndUploadImage({required bool isAccident}) async {
+    try {
+      final XFile? picked = await _picker.pickImage(
+        source: ImageSource.gallery,
+        imageQuality: 80,
+      );
+      if (picked == null) return;
+
+      setState(() => _isUploading = true);
+      final bytes = await picked.readAsBytes();
+      final url = await SupabaseService.uploadImage(
+        bucket: 'car-images',
+        fileName: picked.name,
+        fileBytes: bytes,
+      );
+
+      setState(() {
+        if (isAccident) {
+          _accidentPhotoUrls.add(url);
+        } else {
+          _normalPhotoUrls.add(url);
+        }
+      });
+
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          backgroundColor: Color(0xFF0F8A5F),
+          content: Text('تم رفع الصورة بنجاح إلى السحابة!'),
+        ),
+      );
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          backgroundColor: Colors.red.shade700,
+          content: Text('فشل رفع الصورة: $e'),
+        ),
+      );
+    } finally {
+      if (mounted) setState(() => _isUploading = false);
+    }
   }
 
   void _nextStep() {
@@ -777,7 +811,7 @@ class _AddCarWizardScreenState extends State<AddCarWizardScreen> {
                         foregroundColor: Colors.white,
                         padding: const EdgeInsets.symmetric(vertical: 14),
                       ),
-                      onPressed: _nextStep,
+                      onPressed: _isUploading ? null : _nextStep,
                       child: Text(
                         _step == 3 ? 'نشر الإعلان الآن' : 'التالي',
                         style: const TextStyle(
@@ -932,16 +966,28 @@ class _AddCarWizardScreenState extends State<AddCarWizardScreen> {
             ),
             const SizedBox(height: 12),
             ElevatedButton.icon(
-              onPressed: () => setState(() => _normalPhotosCount++),
-              icon: const Icon(Icons.add_a_photo),
-              label: Text('رفع صور السيارة الكاملة (تم رفع: $_normalPhotosCount)'),
+              onPressed: _isUploading
+                  ? null
+                  : () => _pickAndUploadImage(isAccident: false),
+              icon: _isUploading
+                  ? const SizedBox(
+                      width: 18,
+                      height: 18,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    )
+                  : const Icon(Icons.add_a_photo),
+              label: Text(
+                'رفع صور السيارة الكاملة (تم رفع: ${_normalPhotoUrls.length})',
+              ),
             ),
             const SizedBox(height: 12),
             OutlinedButton.icon(
-              onPressed: () => setState(() => _accidentPhotosCount++),
+              onPressed: _isUploading
+                  ? null
+                  : () => _pickAndUploadImage(isAccident: true),
               icon: const Icon(Icons.warning_amber_rounded),
               label: Text(
-                'رفع صور الحادث / السونار (تم رفع: $_accidentPhotosCount)',
+                'رفع صور الحادث / السونار (تم رفع: ${_accidentPhotoUrls.length})',
               ),
             ),
             const SizedBox(height: 16),
@@ -975,6 +1021,7 @@ class _AddCarWizardScreenState extends State<AddCarWizardScreen> {
                     const SizedBox(height: 6),
                     Text('المحافظة: $_governorate | اللوحة: $_plateType'),
                     Text('الوارد: $_importSpec | الوقود: $_fuelType'),
+                    Text('الصور المرفوعة: ${_normalPhotoUrls.length + _accidentPhotoUrls.length}'),
                     Text(
                       'السعر: ${_priceController.text.isEmpty ? "لم يحدد" : _priceController.text} $_currency',
                       style: const TextStyle(
