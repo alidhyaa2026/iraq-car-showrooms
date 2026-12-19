@@ -833,11 +833,16 @@ class _AddCarWizardScreenState extends State<AddCarWizardScreen> {
     setState(() => _isPublishing = true);
 
     try {
+      // جلب user_id المحفوظ تلقائياً لربطه بالإعلان
+      final savedUser = await AuthSessionStorage.loadUser();
+      final String? userId = savedUser?['id']?.toString();
+
       final parsedPrice = double.tryParse(_priceController.text.trim()) ?? 0;
       final isTrial = _paymentMethod == 'trial';
       final trialEnd = DateTime.now().add(const Duration(days: 7));
 
       final carData = <String, dynamic>{
+        if (userId != null && userId.isNotEmpty) 'user_id': userId,
         'brand': _brand,
         'model': modelText,
         'year': int.tryParse(_year) ?? 2022,
