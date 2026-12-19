@@ -15,7 +15,7 @@ class SupabaseService {
   }
 
   /// جلب جميع الإعلانات النشطة أو التجريبية مع صورها وحالة توثيق المعرض ورقم هاتف البائع
- static Future<List>> fetchActiveCars() async {
+static Future<List>> fetchActiveCars() async {
     final res = await client
         .from('cars')
         .select('*, car_images(*), showrooms(is_verified), users(full_name, phone)')
