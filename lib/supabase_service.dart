@@ -21,7 +21,7 @@ class SupabaseService {
   static Future<CarList> fetchActiveCars() async {
     final res = await client
         .from('cars')
-        .select('*, car_images(*), showrooms(is_verified), users(full_name, phone)')
+        .select('*, car_images(*), showrooms(is_verified), users!cars_seller_id_fkey(full_name, phone)')
         .inFilter('status', ['active', 'trial_active'])
         .order('created_at', ascending: false);
     return CarList.from(res);
